@@ -139,6 +139,8 @@ const STATUS_LABEL = {
   enviado: 'Trabalho enviado',
 };
 const PERFIS = { admin: 'Admin', recepcao: 'Recepção', tecnico: 'Técnico' };
+const PERFIS_TODOS = { ...PERFIS, master: 'Master' };
+const SENHA_PADRAO = '123456'; // senha aplicada no reset feito pelo master
 const TIPOS_CLIENTE = { clinica: 'Clínica', orgao_publico: 'Órgão Público', particular: 'Particular' };
 
 
@@ -425,6 +427,10 @@ class CloudflareAdapter {
   remove(t, id) { return this._req(`/api/${t}/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
   replaceAll() { throw new Error('Use importarBackup() no modo Cloudflare.'); }
   getMeta(k) { return this._req(`/api/meta/${encodeURIComponent(k)}`).then((r) => r && r.valor); }
+  me() { return this._req('/api/me'); }
+  trocarSenha(senhaAtual, novaSenha) { return this._req('/api/me/senha', { method: 'POST', body: { senhaAtual, novaSenha } }); }
+  /** Rotas exclusivas do usuário master (gestão de laboratórios). */
+  master(path, opts) { return this._req('/api/master' + path, opts); }
   setMeta(k, v) { return this._req(`/api/meta/${encodeURIComponent(k)}`, { method: 'PUT', body: { valor: v } }); }
   usoBytes() { return 0; }
   async limparTudo() { throw new Error('Por segurança, apagar tudo não está disponível na nuvem.'); }
@@ -550,6 +556,39 @@ class LabRepository {
     return this._semSenha(await this.db.insert('usuarios', this._novo('usr', {
       nome, login, perfil: dados.perfil, ativo, senhaHash: await hashSenha(dados.senha),
     })));
+  }
+
+  /** Usuário da sessão atual (na nuvem vem do token; inclui laboratório e troca de senha pendente). */
+  async usuarioAtual(id) {
+    if (this.config.mode === 'cloudflare') return this.db.me();
+    return this.getUsuario(id);
+  }
+  async trocarMinhaSenha(usuario, senhaAtual, novaSenha) {
+    if (String(novaSenha || '').length < 6) throw new Error('A nova senha deve ter pelo menos 6 caracteres.');
+    if (novaSenha === SENHA_PADRAO) throw new Error('Escolha uma senha diferente da senha padrão.');
+    if (this.config.mode === 'cloudflare') return this.db.trocarSenha(senhaAtual, novaSenha);
+    const u = await this.db.get('usuarios', usuario.id);
+    if (!u || u.senhaHash !== await hashSenha(senhaAtual)) throw new Error('A senha atual está incorreta.');
+    return this._semSenha(await this.db.update('usuarios', u.id, { senhaHash: await hashSenha(novaSenha), trocarSenha: false }));
+  }
+
+  /* ---------- Master: laboratórios (somente na nuvem) ---------- */
+  _exigirNuvem() { if (this.config.mode !== 'cloudflare') throw new Error('A gestão de laboratórios só funciona na versão em nuvem.'); }
+  async listLaboratorios() { this._exigirNuvem(); return this.db.master('/laboratorios'); }
+  async criarLaboratorio(d) { this._exigirNuvem(); return this.db.master('/laboratorios', { method: 'POST', body: d }); }
+  async atualizarLaboratorio(id, d) { this._exigirNuvem(); return this.db.master(`/laboratorios/${encodeURIComponent(id)}`, { method: 'PATCH', body: d }); }
+  async excluirLaboratorio(id, confirmarNome) {
+    this._exigirNuvem();
+    return this.db.master(`/laboratorios/${encodeURIComponent(id)}`, { method: 'DELETE', body: { confirmarNome } });
+  }
+  async listUsuariosLaboratorio(id) { this._exigirNuvem(); return this.db.master(`/laboratorios/${encodeURIComponent(id)}/usuarios`); }
+  async resetarSenhaUsuario(labId, uid) {
+    this._exigirNuvem();
+    return this.db.master(`/laboratorios/${encodeURIComponent(labId)}/usuarios/${encodeURIComponent(uid)}/resetar-senha`, { method: 'POST' });
+  }
+  async ativarUsuarioLaboratorio(labId, uid, ativo) {
+    this._exigirNuvem();
+    return this.db.master(`/laboratorios/${encodeURIComponent(labId)}/usuarios/${encodeURIComponent(uid)}`, { method: 'PATCH', body: { ativo } });
   }
 
   /* ---------- Clientes ---------- */
@@ -991,7 +1030,8 @@ const NAV = {
     ['trabalhos', 'Todos os trabalhos', '🦷'],
   ],
 };
-const VIEW_INICIAL = { admin: 'painel', recepcao: 'entrada', tecnico: 'fila' };
+NAV.master = [['laboratorios', 'Laboratórios', '🏢']];
+const VIEW_INICIAL = { admin: 'painel', recepcao: 'entrada', tecnico: 'fila', master: 'laboratorios' };
 
 const pode = {
   iniciar: (u) => ['admin', 'tecnico'].includes(u.perfil),
@@ -1023,7 +1063,9 @@ function openModal(titulo, html, { size = '' } = {}) {
   const first = $('#modal-body input:not([type=hidden]), #modal-body select, #modal-body textarea');
   if (first) setTimeout(() => first.focus(), 30);
 }
-function closeModal() {
+function closeModal(forcar = false) {
+  if (state.modalBloqueado && !forcar) return; // troca de senha obrigatória
+  state.modalBloqueado = false;
   $('#modal').hidden = true;
   $('#modal-body').innerHTML = '';
   document.body.classList.remove('no-scroll');
@@ -1074,6 +1116,7 @@ async function render() {
   if (!state.user) {
     $('#app').hidden = true;
     $('#login-screen').hidden = false;
+    $('.login-quick').hidden = APP_CONFIG.mode !== 'local';
     $('#login-hint').innerHTML = APP_CONFIG.mode === 'local'
       ? 'Acessos iniciais: <b>admin</b>/admin123 · <b>recepcao</b>/recepcao123 · <b>tecnico</b>/tecnico123 — altere as senhas em Usuários.'
       : '';
@@ -1082,14 +1125,18 @@ async function render() {
   $('#login-screen').hidden = true;
   $('#app').hidden = false;
   $('#user-name').textContent = state.user.nome;
+  const labEl = $('#user-lab');
+  if (labEl) { labEl.textContent = state.user.laboratorioNome || ''; labEl.hidden = !state.user.laboratorioNome; }
   const rb = $('#user-role');
-  rb.textContent = PERFIS[state.user.perfil];
+  rb.textContent = PERFIS_TODOS[state.user.perfil];
   rb.className = `role-badge role-${state.user.perfil}`;
 
   const itens = NAV[state.user.perfil];
   if (!itens.some(([v]) => v === state.view)) state.view = VIEW_INICIAL[state.user.perfil];
 
-  const c = await carregarDados();
+  const c = state.user.perfil === 'master'
+    ? { trabalhos: [], clientes: [], pacientes: [], etapas: [], usuarios: [], cli: {}, pac: {}, etp: {}, usr: {}, anexosPorTrab: {} }
+    : await carregarDados();
   const nProntos = c.trabalhos.filter((t) => t.status === STATUS.PRONTO).length;
   const nFila = c.trabalhos.filter((t) => t.status === STATUS.A_COMECAR || t.status === STATUS.EM_ANDAMENTO).length;
   const contador = { prontos: nProntos, fila: nFila };
@@ -1107,6 +1154,9 @@ async function render() {
   } catch (e) {
     console.error(e);
     view.innerHTML = `<div class="card empty">Erro ao carregar a tela: ${esc(e.message)}</div>`;
+  }
+  if (state.user && state.user.trocarSenha && $('#modal').hidden) {
+    modalTrocarSenha(true);
   }
 }
 
@@ -1930,7 +1980,7 @@ async function abrirHistoricoPaciente(id) {
    ========================================================================== */
 const ACTIONS = {
   'nav': (el) => { state.view = el.dataset.view; render(); $('#view').focus(); window.scrollTo(0, 0); },
-  'logout': () => { Session.clear(); state.user = null; state.view = null; render(); },
+  'logout': () => { closeModal(true); Session.clear(); state.user = null; state.view = null; render(); },
   'login-rapido': (el) => { $('#login-user').value = el.dataset.login; $('#login-screen input[name=senha]').focus(); },
   'fechar-modal': () => closeModal(),
   'confirm-sim': () => { const r = state.confirmResolve; state.confirmResolve = null; closeModal(); r && r(true); },
@@ -2064,6 +2114,7 @@ const FORMS = {
     const u = await repo.autenticar(d.login, d.senha);
     Session.set(u, repo.tokenSessao || null);
     state.user = u;
+    if (!PERFIS_TODOS[u.perfil]) throw new Error('Perfil desconhecido.');
     state.view = VIEW_INICIAL[u.perfil];
     f.reset();
     render();
@@ -2259,6 +2310,220 @@ const INPUTS = {
 
 
 /* ==========================================================================
+   14-B. TROCA DE SENHA E ÁREA MASTER (gestão de laboratórios)
+   ========================================================================== */
+function modalTrocarSenha(obrigatorio = false) {
+  openModal(obrigatorio ? 'Defina uma nova senha' : 'Alterar minha senha', `
+    <form data-form="minha-senha" class="form-stack" autocomplete="off">
+      ${obrigatorio ? `<p class="notice">Por segurança, troque a senha provisória antes de continuar.</p>` : ''}
+      <input type="text" name="usuario" value="${esc(state.user.login || '')}" autocomplete="username" hidden>
+      <label>Senha atual <input name="senhaAtual" type="password" required autocomplete="current-password"></label>
+      <div class="grid-2">
+        <label>Nova senha <input name="novaSenha" type="password" required minlength="6" autocomplete="new-password"></label>
+        <label>Repita a nova senha <input name="confirmar" type="password" required minlength="6" autocomplete="new-password"></label>
+      </div>
+      <small class="muted">Mínimo de 6 caracteres e diferente da senha padrão.</small>
+      <div class="form-actions">
+        ${obrigatorio
+          ? '<button type="button" class="btn ghost" data-action="logout">Sair</button>'
+          : '<button type="button" class="btn ghost" data-action="fechar-modal">Cancelar</button>'}
+        <button class="btn primary">Salvar nova senha</button>
+      </div>
+    </form>`, { size: 'sm' });
+  state.modalBloqueado = obrigatorio;
+}
+
+const STATUS_LAB = { ativo: 'Ativo', suspenso: 'Suspenso' };
+state.filtroLabs = { busca: '', status: '' };
+state.labs = [];
+
+VIEWS.laboratorios = async () => {
+  const labs = await repo.listLaboratorios();
+  state.labs = labs;
+  const f = state.filtroLabs;
+  const q = norm(f.busca);
+  const lista = labs.filter((l) => (!f.status || l.status === f.status) &&
+    (!q || norm([l.nome, l.responsavel, l.documento, l.email, l.telefone, l.adminLogin].join(' ')).includes(q)));
+  const ativos = labs.filter((l) => l.status === 'ativo').length;
+  const abertos = labs.reduce((s, l) => s + (l.trabalhosAbertos || 0), 0);
+  return pageHead('Laboratórios', 'Clientes que usam o sistema. Crie, suspenda, reative ou exclua o acesso de cada laboratório.',
+    '<button class="btn primary" data-action="novo-lab">+ Novo laboratório</button>') + `
+  <div class="kpis">
+    <div class="kpi kpi-fat"><span>Laboratórios</span><b>${labs.length}</b><small>cadastrados</small></div>
+    <div class="kpi kpi-lucro"><span>Ativos</span><b>${ativos}</b><small>com acesso liberado</small></div>
+    <div class="kpi kpi-custo"><span>Suspensos</span><b>${labs.length - ativos}</b><small>acesso bloqueado</small></div>
+    <div class="kpi"><span>Trabalhos em aberto</span><b>${abertos}</b><small>somando todos os laboratórios</small></div>
+  </div>
+  <div class="card filtros">
+    <input type="search" class="grow" placeholder="Buscar laboratório, responsável, contato ou login…" value="${esc(f.busca)}" data-input="filtro-labs">
+    <select data-change="filtro-labs-status">
+      <option value="">Todos os status</option>
+      ${Object.entries(STATUS_LAB).map(([k, v]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${v}</option>`).join('')}
+    </select>
+  </div>
+  ${lista.length ? `<div class="card table-wrap"><table class="tabela responsive">
+    <thead><tr><th>Laboratório</th><th>Contato</th><th>Admin</th><th class="num">Usuários</th><th class="num">Trabalhos</th><th>Último trabalho</th><th>Status</th><th></th></tr></thead>
+    <tbody>${lista.map((l) => `<tr class="${l.status === 'ativo' ? '' : 'inativo-lab'}">
+      <td data-label="Laboratório"><b>${esc(l.nome)}</b><br><small class="muted">${esc(l.responsavel || '')}${l.documento ? ' · ' + esc(l.documento) : ''}</small></td>
+      <td data-label="Contato">${esc(l.telefone || '—')}<br><small class="muted">${esc(l.email || '')}</small></td>
+      <td data-label="Admin"><code>${esc(l.adminLogin || '—')}</code></td>
+      <td data-label="Usuários" class="num">${l.totalUsuarios || 0}</td>
+      <td data-label="Trabalhos" class="num">${l.trabalhosAbertos || 0} em aberto<br><small class="muted">${l.totalTrabalhos || 0} no total</small></td>
+      <td data-label="Último trabalho">${l.ultimoTrabalhoEm ? fmtDate(l.ultimoTrabalhoEm) : '—'}<br><small class="muted">cliente desde ${fmtDate(l.createdAt)}</small></td>
+      <td data-label="Status"><span class="pill ${l.status === 'ativo' ? 'ok' : 'susp'}">${STATUS_LAB[l.status]}</span></td>
+      <td class="acoes acoes-lab">
+        <button class="btn ghost xs" data-action="usuarios-lab" data-id="${l.id}">Usuários</button>
+        <button class="btn ghost xs" data-action="editar-lab" data-id="${l.id}">Editar</button>
+        <button class="btn ${l.status === 'ativo' ? 'ghost' : 'success'} xs" data-action="status-lab" data-id="${l.id}">${l.status === 'ativo' ? 'Suspender' : 'Reativar'}</button>
+        <button class="btn ghost xs danger-text" data-action="excluir-lab" data-id="${l.id}">Excluir</button>
+      </td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="card empty">${labs.length ? 'Nenhum laboratório encontrado com esses filtros.' : 'Nenhum laboratório cadastrado ainda. Clique em “+ Novo laboratório”.'}</div>`}`;
+};
+
+function modalLaboratorio(lab = null) {
+  const x = lab || {};
+  openModal(lab ? `Editar — ${lab.nome}` : 'Novo laboratório', `
+    <form data-form="laboratorio" class="form-stack">
+      <input type="hidden" name="id" value="${esc(x.id || '')}">
+      <label>Nome do laboratório <input name="nome" required value="${esc(x.nome || '')}"></label>
+      <div class="grid-2">
+        <label>Responsável <input name="responsavel" value="${esc(x.responsavel || '')}"></label>
+        <label>CNPJ / CPF <input name="documento" value="${esc(x.documento || '')}"></label>
+        <label>Telefone / WhatsApp <input name="telefone" value="${esc(x.telefone || '')}" inputmode="tel"></label>
+        <label>E-mail <input name="email" type="email" value="${esc(x.email || '')}"></label>
+      </div>
+      <label>Observações <textarea name="observacoes" rows="2">${esc(x.observacoes || '')}</textarea></label>
+      ${lab ? '' : `
+      <fieldset class="sub-box">
+        <legend>Acesso do administrador do laboratório</legend>
+        <div class="grid-2">
+          <label>Nome do administrador <input name="adminNome" placeholder="Ex.: Maria Souza"></label>
+          <label>Usuário (login) <input name="adminLogin" required autocapitalize="none" placeholder="Ex.: admin.labsorriso"></label>
+        </div>
+        <small class="muted">Senha inicial: <b>${SENHA_PADRAO}</b> — o sistema pede a troca no primeiro acesso. As 6 etapas padrão são criadas automaticamente.</small>
+      </fieldset>`}
+      <div class="form-actions">
+        <button type="button" class="btn ghost" data-action="fechar-modal">Cancelar</button>
+        <button class="btn primary">${lab ? 'Salvar alterações' : 'Criar laboratório'}</button>
+      </div>
+    </form>`);
+}
+
+async function abrirUsuariosLab(labId) {
+  const lab = state.labs.find((l) => l.id === labId);
+  const usuarios = await repo.listUsuariosLaboratorio(labId);
+  openModal(`Usuários — ${lab ? lab.nome : ''}`, `
+    <p class="muted">Use <b>Resetar senha</b> quando alguém esquecer a senha: ela volta para <b>${SENHA_PADRAO}</b> e a pessoa define uma nova no próximo acesso.</p>
+    ${usuarios.length ? `<div class="table-wrap"><table class="tabela responsive">
+      <thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Situação</th><th></th></tr></thead>
+      <tbody>${usuarios.map((u) => `<tr class="${u.ativo ? '' : 'inativo'}">
+        <td data-label="Nome"><b>${esc(u.nome)}</b>${u.trocarSenha ? '<br><small class="muted">aguardando troca de senha</small>' : ''}</td>
+        <td data-label="Usuário"><code>${esc(u.login)}</code></td>
+        <td data-label="Perfil"><span class="role-badge role-${u.perfil}">${PERFIS_TODOS[u.perfil] || u.perfil}</span></td>
+        <td data-label="Situação">${u.ativo ? '<span class="pill ok">Ativo</span>' : '<span class="pill off">Inativo</span>'}</td>
+        <td class="acoes">
+          <button class="btn ghost xs" data-action="reset-senha" data-lab="${labId}" data-id="${u.id}" data-nome="${esc(u.nome)}">Resetar senha</button>
+          <button class="btn ghost xs" data-action="toggle-usuario-lab" data-lab="${labId}" data-id="${u.id}" data-ativo="${u.ativo ? 1 : 0}">${u.ativo ? 'Desativar' : 'Ativar'}</button>
+        </td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nenhum usuário neste laboratório.</p>'}`, { size: 'lg' });
+}
+
+Object.assign(ACTIONS, {
+  'minha-senha': () => modalTrocarSenha(false),
+  'novo-lab': () => modalLaboratorio(),
+  'editar-lab': (el) => modalLaboratorio(state.labs.find((l) => l.id === el.dataset.id)),
+  'usuarios-lab': (el) => abrirUsuariosLab(el.dataset.id),
+  'status-lab': async (el) => {
+    const lab = state.labs.find((l) => l.id === el.dataset.id);
+    const suspender = lab.status === 'ativo';
+    const ok = await confirmar(suspender
+      ? `Suspender o acesso de <b>${esc(lab.nome)}</b>?<br><small class="muted">Ninguém do laboratório consegue entrar até você reativar. Os dados ficam guardados.</small>`
+      : `Reativar o acesso de <b>${esc(lab.nome)}</b>?`, { ok: suspender ? 'Suspender' : 'Reativar', perigo: suspender });
+    if (!ok) return;
+    await repo.atualizarLaboratorio(lab.id, { status: suspender ? 'suspenso' : 'ativo' });
+    toast(suspender ? 'Laboratório suspenso.' : 'Laboratório reativado.');
+    render();
+  },
+  'excluir-lab': (el) => {
+    const lab = state.labs.find((l) => l.id === el.dataset.id);
+    openModal('Excluir laboratório', `
+      <form data-form="excluir-lab" class="form-stack">
+        <input type="hidden" name="id" value="${esc(lab.id)}">
+        <p class="confirm-msg">Isso apaga <b>definitivamente</b> o laboratório <b>${esc(lab.nome)}</b>, com todos os usuários, clientes, pacientes, trabalhos, financeiro e anexos. Não há como desfazer.</p>
+        <p class="muted">Se a ideia é só bloquear o acesso, use <b>Suspender</b>.</p>
+        <label>Para confirmar, digite o nome do laboratório: <b>${esc(lab.nome)}</b>
+          <input name="confirmarNome" required autocomplete="off"></label>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" data-action="fechar-modal">Cancelar</button>
+          <button class="btn danger">Excluir definitivamente</button>
+        </div>
+      </form>`, { size: 'sm' });
+  },
+  'reset-senha': async (el) => {
+    const { lab, id, nome } = el.dataset;
+    if (!await confirmar(`Redefinir a senha de <b>${esc(nome)}</b> para <b>${SENHA_PADRAO}</b>?<br><small class="muted">Na próxima entrada, o sistema pede uma senha nova. Se o acesso estiver desativado, ele é reativado.</small>`, { ok: 'Resetar senha' })) {
+      return abrirUsuariosLab(lab);
+    }
+    await repo.resetarSenhaUsuario(lab, id);
+    toast(`Senha de ${nome} redefinida para ${SENHA_PADRAO}.`);
+    abrirUsuariosLab(lab);
+  },
+  'toggle-usuario-lab': async (el) => {
+    await repo.ativarUsuarioLaboratorio(el.dataset.lab, el.dataset.id, el.dataset.ativo !== '1');
+    toast(el.dataset.ativo === '1' ? 'Usuário desativado.' : 'Usuário ativado.');
+    abrirUsuariosLab(el.dataset.lab);
+  },
+});
+
+Object.assign(FORMS, {
+  'minha-senha': async (f) => {
+    const d = formData(f);
+    if (d.novaSenha !== d.confirmar) throw new Error('A confirmação não confere com a nova senha.');
+    const u = await repo.trocarMinhaSenha(state.user, d.senhaAtual, d.novaSenha);
+    state.user = { ...state.user, ...u, trocarSenha: false };
+    closeModal(true);
+    toast('Senha alterada com sucesso.');
+    render();
+  },
+  laboratorio: async (f) => {
+    const d = formData(f);
+    if (d.id) {
+      const { id, ...dados } = d;
+      await repo.atualizarLaboratorio(id, dados);
+      closeModal(); toast('Laboratório atualizado.'); render();
+      return;
+    }
+    delete d.id;
+    const lab = await repo.criarLaboratorio(d);
+    openModal('Laboratório criado', `
+      <p>O laboratório <b>${esc(lab.nome)}</b> está pronto. Envie estes dados de acesso ao responsável:</p>
+      <pre class="credenciais">Endereço: ${esc(location.origin + location.pathname)}
+Usuário: ${esc(String(d.adminLogin).trim().toLowerCase())}
+Senha provisória: ${SENHA_PADRAO}</pre>
+      <p class="muted">No primeiro acesso, o sistema pede uma senha nova.</p>
+      <div class="form-actions"><button class="btn primary" data-action="fechar-modal">Ok</button></div>`, { size: 'sm' });
+    render();
+  },
+  'excluir-lab': async (f) => {
+    const d = formData(f);
+    await repo.excluirLaboratorio(d.id, d.confirmarNome.trim());
+    closeModal(); toast('Laboratório excluído.'); render();
+  },
+});
+Object.assign(INPUTS, {
+  'filtro-labs': (el) => {
+    state.filtroLabs.busca = el.value;
+    clearTimeout(buscaTimer);
+    buscaTimer = setTimeout(async () => {
+      await render();
+      const inp = $('input[data-input=filtro-labs]');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    }, 300);
+  },
+});
+Object.assign(CHANGES, { 'filtro-labs-status': (el) => { state.filtroLabs.status = el.value; render(); } });
+
+
+/* ==========================================================================
    15. LIGAÇÃO DOS EVENTOS E INICIALIZAÇÃO
    ========================================================================== */
 async function executar(fn, ...args) {
@@ -2291,7 +2556,7 @@ document.addEventListener('input', (e) => {
   if (fn) executar(fn, e.target);
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('#modal').hidden) closeModal();
+  if (e.key === 'Escape' && !$('#modal').hidden) executar(ACTIONS['fechar-modal']);
 });
 
 // Atualiza os alertas de prazo quando o dia vira (aba aberta de um dia para o outro).
@@ -2305,9 +2570,14 @@ setInterval(() => {
     await repo.init();
     const s = Session.get();
     if (s && s.usuarioId) {
-      const u = await repo.getUsuario(s.usuarioId);
-      if (u && u.ativo) { state.user = u; state.view = VIEW_INICIAL[u.perfil]; }
-      else Session.clear();
+      try {
+        const u = await repo.usuarioAtual(s.usuarioId);
+        if (u && u.ativo) { state.user = u; state.view = VIEW_INICIAL[u.perfil]; }
+        else Session.clear();
+      } catch (e) {
+        Session.clear();
+        if (!/Sessão/.test(e.message)) toast(e.message, 'erro');
+      }
     }
   } catch (e) {
     console.error(e);

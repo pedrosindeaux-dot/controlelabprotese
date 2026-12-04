@@ -196,6 +196,15 @@ label.inline input { width: auto; }
 .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .74rem; font-weight: 700; }
 .pill.ok { background: var(--verde-bg); color: #116b33; }
 .pill.off { background: var(--cinza-bg); color: var(--cinza); }
+.pill.susp { background: var(--vermelho-bg); color: var(--vermelho); }
+.role-master { background: #1b2a33; color: #fff; }
+.user-lab { background: rgba(255, 255, 255, .14); padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabela tr.inativo-lab td { background: #fff7f7; }
+.tabela td.acoes-lab { white-space: normal; width: 190px; }
+.tabela td.acoes-lab .btn { margin: 2px 0 2px 4px; }
+.sub-box { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.sub-box legend { font-weight: 700; font-size: .88rem; color: var(--primary); padding: 0 6px; }
+.credenciais { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; font-size: .95rem; white-space: pre-wrap; user-select: all; }
 
 /* ---------- Status e prazo ---------- */
 .status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
@@ -414,6 +423,7 @@ h3.sub { font-size: .95rem; margin: 18px 0 8px; }
   .topbar { padding: 0 12px; }
   .topbar-brand strong { display: none; }
   .user-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .user-lab { display: none; }
   .kanban { grid-template-columns: 1fr; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .span-3 { grid-column: auto; }
