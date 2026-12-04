@@ -150,6 +150,8 @@ const TIPOS_CLIENTE = { clinica: 'Clínica', orgao_publico: 'Órgão Público', 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const pad = (n) => String(n).padStart(2, '0');
+/** Ícone Lucide do sprite em index.html (ex.: ico('truck')). */
+const ico = (nome, cls = '') => `<svg class="ico${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#i-${nome}"/></svg>`;
 const nowISO = () => new Date().toISOString();
 
 function uid(prefixo) {
@@ -976,7 +978,8 @@ function calcPrazo(t) {
 }
 function badgePrazo(t) {
   const p = calcPrazo(t);
-  return `<span class="prazo prazo-${p.nivel}" title="${esc(p.detalhe)}"><i></i>${esc(p.label)}</span>`;
+  const marca = p.nivel === 'enviado' ? ico('check') : '<i></i>';
+  return `<span class="prazo prazo-${p.nivel}" title="${esc(p.detalhe)}">${marca}${esc(p.label)}</span>`;
 }
 function badgeStatus(status) {
   return `<span class="status st-${status}">${esc(STATUS_LABEL[status] || status)}</span>`;
@@ -1008,29 +1011,29 @@ const state = {
 
 const NAV = {
   admin: [
-    ['painel', 'Painel financeiro', '📊'],
-    ['trabalhos', 'Trabalhos', '🦷'],
-    ['entrada', 'Nova entrada', '➕'],
-    ['fila', 'Fila técnica', '🛠️'],
-    ['prontos', 'Trabalhos prontos', '📦'],
-    ['clientes', 'Clientes e pacientes', '🏥'],
-    ['etapas', 'Etapas e valores', '⚙️'],
-    ['usuarios', 'Usuários', '👥'],
+    ['painel', 'Painel financeiro', 'chart-column'],
+    ['trabalhos', 'Trabalhos', 'clipboard-list'],
+    ['entrada', 'Nova entrada', 'circle-plus'],
+    ['fila', 'Fila técnica', 'wrench'],
+    ['prontos', 'Trabalhos prontos', 'package-check'],
+    ['clientes', 'Clientes e pacientes', 'hospital'],
+    ['etapas', 'Etapas e valores', 'sliders-horizontal'],
+    ['usuarios', 'Usuários', 'users'],
     // A aba de backup só aparece no modo local; na nuvem o backup fica no Painel financeiro.
-    ...(APP_CONFIG.mode === 'local' ? [['backup', 'Backup e dados', '💾']] : []),
+    ...(APP_CONFIG.mode === 'local' ? [['backup', 'Backup e dados', 'database-backup']] : []),
   ],
   recepcao: [
-    ['entrada', 'Nova entrada', '➕'],
-    ['trabalhos', 'Acompanhamento', '🦷'],
-    ['prontos', 'Trabalhos prontos', '📦'],
-    ['clientes', 'Clientes e pacientes', '🏥'],
+    ['entrada', 'Nova entrada', 'circle-plus'],
+    ['trabalhos', 'Acompanhamento', 'clipboard-list'],
+    ['prontos', 'Trabalhos prontos', 'package-check'],
+    ['clientes', 'Clientes e pacientes', 'hospital'],
   ],
   tecnico: [
-    ['fila', 'Fila de trabalhos', '🛠️'],
-    ['trabalhos', 'Todos os trabalhos', '🦷'],
+    ['fila', 'Fila de trabalhos', 'wrench'],
+    ['trabalhos', 'Todos os trabalhos', 'clipboard-list'],
   ],
 };
-NAV.master = [['laboratorios', 'Laboratórios', '🏢']];
+NAV.master = [['laboratorios', 'Laboratórios', 'flask-conical']];
 const VIEW_INICIAL = { admin: 'painel', recepcao: 'entrada', tecnico: 'fila', master: 'laboratorios' };
 
 const pode = {
@@ -1141,9 +1144,9 @@ async function render() {
   const nFila = c.trabalhos.filter((t) => t.status === STATUS.A_COMECAR || t.status === STATUS.EM_ANDAMENTO).length;
   const contador = { prontos: nProntos, fila: nFila };
 
-  $('#sidebar').innerHTML = itens.map(([v, label, ico]) => `
+  $('#sidebar').innerHTML = itens.map(([v, label, icone]) => `
     <button class="nav-item ${state.view === v ? 'active' : ''}" data-action="nav" data-view="${v}">
-      <span class="nav-ico">${ico}</span><span class="nav-label">${esc(label)}</span>
+      <span class="nav-ico">${ico(icone)}</span><span class="nav-label">${esc(label)}</span>
       ${contador[v] ? `<span class="nav-count">${contador[v]}</span>` : ''}
     </button>`).join('');
 
@@ -1175,9 +1178,9 @@ function cardTrabalho(t, c, { acoes = true, compacto = false } = {}) {
   const u = state.user;
   let botoes = '';
   if (acoes) {
-    if (t.status === STATUS.A_COMECAR && pode.iniciar(u)) botoes += `<button class="btn primary sm" data-action="iniciar" data-id="${t.id}">▶ Iniciar trabalho</button>`;
-    if (t.status === STATUS.EM_ANDAMENTO && pode.concluir(u)) botoes += `<button class="btn success sm" data-action="concluir" data-id="${t.id}">✔ Trabalho terminado</button>`;
-    if (t.status === STATUS.PRONTO && pode.enviar(u)) botoes += `<button class="btn send sm" data-action="enviar" data-id="${t.id}">🚚 Trabalho enviado</button>`;
+    if (t.status === STATUS.A_COMECAR && pode.iniciar(u)) botoes += `<button class="btn primary sm" data-action="iniciar" data-id="${t.id}">${ico('play')}Iniciar trabalho</button>`;
+    if (t.status === STATUS.EM_ANDAMENTO && pode.concluir(u)) botoes += `<button class="btn success sm" data-action="concluir" data-id="${t.id}">${ico('circle-check')}Trabalho terminado</button>`;
+    if (t.status === STATUS.PRONTO && pode.enviar(u)) botoes += `<button class="btn send sm" data-action="enviar" data-id="${t.id}">${ico('truck')}Trabalho enviado</button>`;
   }
   botoes += `<button class="btn ghost sm" data-action="detalhes" data-id="${t.id}">Detalhes</button>`;
   return `
@@ -1194,7 +1197,7 @@ function cardTrabalho(t, c, { acoes = true, compacto = false } = {}) {
       <dl class="job-datas">
         <div><dt>Recebido</dt><dd>${fmtDate(t.dataRecebimento)}</dd></div>
         <div><dt>Prazo</dt><dd>${fmtDate(t.dataPrazo)}</dd></div>
-        ${nAnx ? `<div><dt>Anexos</dt><dd>📎 ${nAnx}</dd></div>` : ''}
+        ${nAnx ? `<div><dt>Anexos</dt><dd class="com-ico">${ico('paperclip')}${nAnx}</dd></div>` : ''}
       </dl>
       <footer>${botoes}</footer>
     </article>`;
@@ -1227,7 +1230,7 @@ VIEWS.entrada = async (c) => {
             <option value="">Selecione o cliente…</option>${grupos}
           </select>
         </label>
-        <button type="button" class="btn ghost" data-action="novo-cliente" data-origem="entrada">+ Cadastro rápido</button>
+        <button type="button" class="btn ghost" data-action="novo-cliente" data-origem="entrada">${ico('plus')}Cadastro rápido</button>
       </div>
     </fieldset>
 
@@ -1280,7 +1283,7 @@ VIEWS.entrada = async (c) => {
       <legend>4 · Anexos (imagem / PDF)</legend>
       <label class="dropzone">
         <input type="file" id="ent-anexos" accept="image/*,application/pdf" multiple data-change="entrada-anexos">
-        <span>📎 Clique para anexar fotos, escaneamentos ou PDFs</span>
+        <span>${ico('paperclip')} Clique para anexar fotos, escaneamentos ou PDFs</span>
       </label>
       ${APP_CONFIG.mode === 'cloudflare' ? `<p class="notice">Anexos são enviados para o armazenamento na nuvem (Cloudflare R2), até ${fmtBytes(APP_CONFIG.maxAnexoBytes)} por arquivo.</p>` : `<p class="notice">
         <b>Armazenamento local:</b> nesta versão os anexos ficam salvos no próprio navegador (limite total ≈ ${fmtBytes(APP_CONFIG.limiteLocalBytes)};
@@ -1325,7 +1328,7 @@ function preencherPaciente(p) {
   $('#ent-paciente-id').value = p.id;
   $('#ent-cpf').value = p.cpf ? maskCPF(p.cpf) : '';
   $('#ent-nasc').value = p.dataNascimento || '';
-  $('#ent-paciente-info').innerHTML = `<span class="ok-text">✔ Paciente existente selecionado${p.dataNascimento ? ' · ' + idade(p.dataNascimento) : ''}.</span>`;
+  $('#ent-paciente-info').innerHTML = `<span class="ok-text">${ico('check')} Paciente existente selecionado${p.dataNascimento ? ' · ' + idade(p.dataNascimento) : ''}.</span>`;
 }
 function toggleCobrancaEntrada() {
   const opt = $('#ent-etapa').selectedOptions[0];
@@ -1340,7 +1343,7 @@ function renderPreviewArquivos() {
     const ehImg = f.type.startsWith('image/');
     const thumb = ehImg ? `<img src="${f._url}" alt="">` : '<span class="pdf-ico">PDF</span>';
     return `<div class="anexo-chip">${thumb}<div><b>${esc(f.name)}</b><small>${fmtBytes(f.size)}</small></div>
-      <button type="button" class="icon-btn" data-action="remover-arquivo-entrada" data-i="${i}" aria-label="Remover">✕</button></div>`;
+      <button type="button" class="icon-btn" data-action="remover-arquivo-entrada" data-i="${i}" aria-label="Remover">${ico('x')}</button></div>`;
   }).join('');
 }
 
@@ -1349,7 +1352,7 @@ VIEWS.trabalhos = async (c) => {
   const f = state.filtroTrab;
   const titulo = state.user.perfil === 'recepcao' ? 'Acompanhamento de trabalhos' : 'Trabalhos';
   return pageHead(titulo, 'Busque por paciente, cliente, CPF, descrição ou número.',
-    pode.editar(state.user) ? `<button class="btn primary" data-action="nav" data-view="entrada">➕ Nova entrada</button>` : '') + `
+    pode.editar(state.user) ? `<button class="btn primary" data-action="nav" data-view="entrada">${ico('plus')}Nova entrada</button>` : '') + `
   <div class="card filtros">
     <input type="search" placeholder="Buscar…" value="${esc(f.busca)}" data-input="filtro-trab" data-campo="busca" class="grow">
     <select data-change="filtro-trab" data-campo="status">
@@ -1359,7 +1362,7 @@ VIEWS.trabalhos = async (c) => {
     </select>
     <select data-change="filtro-trab" data-campo="prazo">
       <option value="">Todos os prazos</option>
-      ${[['vermelho', '🔴 Crítico / atrasado'], ['laranja', '🟠 Urgente'], ['amarelo', '🟡 Atenção'], ['verde', '🟢 Confortável']]
+      ${[['vermelho', 'Crítico / atrasado'], ['laranja', 'Urgente'], ['amarelo', 'Atenção'], ['verde', 'Confortável']]
         .map(([k, v]) => `<option value="${k}" ${f.prazo === k ? 'selected' : ''}>${v}</option>`).join('')}
     </select>
     <select data-change="filtro-trab" data-campo="clienteId">
@@ -1398,7 +1401,7 @@ function renderTabelaTrabalhos(c = state.cache) {
     else if (t.status === STATUS.PRONTO && pode.enviar(u)) acao = `<button class="btn send xs" data-action="enviar" data-id="${t.id}">Enviado</button>`;
     return `<tr class="nivel-${calcPrazo(t).nivel}">
       <td data-label="Nº"><b>${numTrab(t.numero)}</b></td>
-      <td data-label="Paciente">${esc(pac ? pac.nome : '—')}${c.anexosPorTrab[t.id] ? ' <span title="Anexos">📎</span>' : ''}</td>
+      <td data-label="Paciente">${esc(pac ? pac.nome : '—')}${c.anexosPorTrab[t.id] ? ' <span title="Anexos" class="anexo-flag">' + ico('paperclip') + '</span>' : ''}</td>
       <td data-label="Cliente">${esc(cli ? cli.nome : '—')}<br><small class="muted">${esc(cli ? TIPOS_CLIENTE[cli.tipo] : '')}</small></td>
       <td data-label="Etapa">${esc(nomeEtapa(c, t))}</td>
       <td data-label="Recebido">${fmtDate(t.dataRecebimento)}</td>
@@ -1454,7 +1457,7 @@ VIEWS.prontos = async (c) => {
   const enviados = c.trabalhos.filter((t) => t.status === STATUS.ENVIADO)
     .sort((a, b) => b.enviadoEm.localeCompare(a.enviadoEm)).slice(0, 12);
   return pageHead('Trabalhos prontos', 'Trabalhos terminados pelo técnico aguardando despacho. Após entregar, clique em <b>“Trabalho enviado”</b>.') + `
-    <div class="banner-pronto">📦 ${prontos.length} trabalho(s) <b>Pronto para envio</b></div>
+    <div class="banner-pronto">${ico('package-check')} ${prontos.length} trabalho(s) <b>Pronto para envio</b></div>
     ${prontos.length ? `<div class="cards-grid">${prontos.map((t) => cardTrabalho(t, c)).join('')}</div>`
       : '<div class="card empty">Nenhum trabalho pronto para envio no momento.</div>'}
     <h2 class="section-title">Enviados recentemente</h2>
@@ -1509,7 +1512,7 @@ VIEWS.clientes = async (c) => {
       <div class="card">
         <div class="card-title-row">
           <h3 class="card-title">Pacientes</h3>
-          ${podeEditar ? `<button class="btn primary sm" data-action="novo-paciente" data-cliente="${sel.id}">+ Paciente</button>` : ''}
+          ${podeEditar ? `<button class="btn primary sm" data-action="novo-paciente" data-cliente="${sel.id}">${ico('plus')}Paciente</button>` : ''}
         </div>
         ${pacs.length ? `<div class="table-wrap"><table class="tabela responsive">
           <thead><tr><th>Nome</th><th>CPF</th><th>Nascimento</th><th>Trabalhos</th><th></th></tr></thead>
@@ -1521,7 +1524,7 @@ VIEWS.clientes = async (c) => {
             <td class="acoes">
               <button class="btn ghost xs" data-action="historico-paciente" data-id="${p.id}">Histórico</button>
               ${podeEditar ? `<button class="btn ghost xs" data-action="editar-paciente" data-id="${p.id}">Editar</button>
-              <button class="btn ghost xs" data-action="nova-entrada-paciente" data-id="${p.id}">+ Trabalho</button>` : ''}
+              <button class="btn ghost xs" data-action="nova-entrada-paciente" data-id="${p.id}">${ico('plus')}Trabalho</button>` : ''}
             </td></tr>`).join('')}</tbody></table></div>`
           : '<p class="muted">Nenhum paciente cadastrado para este cliente.</p>'}
       </div>
@@ -1533,7 +1536,7 @@ VIEWS.clientes = async (c) => {
   }
 
   return pageHead('Clientes e pacientes', 'Clientes por tipo: Clínica, Órgão Público e Particular — cada um com seus pacientes.',
-    podeEditar ? '<button class="btn primary" data-action="novo-cliente">+ Novo cliente</button>' : '') + `
+    podeEditar ? '<button class="btn primary" data-action="novo-cliente">' + ico('plus') + 'Novo cliente</button>' : '') + `
     <div class="tabs">${tabs}</div>
     <div class="clientes-layout">
       <aside class="card cliente-lista">
@@ -1550,7 +1553,7 @@ VIEWS.clientes = async (c) => {
 /* ---------- Etapas e valores (Admin) ---------- */
 VIEWS.etapas = async (c) => pageHead('Etapas, custos e faturamento',
   'Defina o <b>custo</b> e o <b>valor cobrado</b> de cada etapa. Alterações valem para as próximas etapas concluídas; o histórico mantém os valores da época.',
-  '<button class="btn primary" data-action="nova-etapa">+ Nova etapa</button>') + `
+  '<button class="btn primary" data-action="nova-etapa">' + ico('plus') + 'Nova etapa</button>') + `
   <div class="card table-wrap">
     <table class="tabela responsive">
       <thead><tr><th>#</th><th>Etapa</th><th class="num">Custo</th><th class="num">Faturamento</th><th class="num">Lucro unitário</th><th>Pergunta cobrança?</th><th>Situação</th><th></th></tr></thead>
@@ -1570,7 +1573,7 @@ VIEWS.etapas = async (c) => pageHead('Etapas, custos e faturamento',
 
 /* ---------- Usuários (Admin) ---------- */
 VIEWS.usuarios = async (c) => pageHead('Usuários e acessos', 'Crie e gerencie os acessos de Recepção, Técnico e Admin.',
-  '<button class="btn primary" data-action="novo-usuario">+ Novo usuário</button>') + `
+  '<button class="btn primary" data-action="novo-usuario">' + ico('plus') + 'Novo usuário</button>') + `
   <div class="card table-wrap">
     <table class="tabela responsive">
       <thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Situação</th><th>Criado em</th><th></th></tr></thead>
@@ -1651,8 +1654,8 @@ VIEWS.painel = async (c) => {
   const periodoTxt = p.preset === 'tudo' ? 'todo o período' : `${fmtDate(de)} a ${fmtDate(ate)}`;
 
   return pageHead('Painel financeiro', `Faturamento, custos e lucro das etapas concluídas — ${periodoTxt}.`,
-    `<button class="btn ghost" data-action="exportar-csv">⬇ Exportar CSV</button>
-     <button class="btn ghost" data-action="exportar-backup" title="Cópia de segurança completa em JSON">💾 Exportar backup</button>`) + `
+    `<button class="btn ghost" data-action="exportar-csv">${ico('download')}Exportar CSV</button>
+     <button class="btn ghost" data-action="exportar-backup" title="Cópia de segurança completa em JSON">${ico('database-backup')}Exportar backup</button>`) + `
   <div class="card filtros">
     <select data-change="painel" data-campo="preset">
       ${presets.map(([k, v]) => `<option value="${k}" ${p.preset === k ? 'selected' : ''}>${v}</option>`).join('')}
@@ -1721,12 +1724,12 @@ VIEWS.backup = async () => {
     <div class="card">
       <h3 class="card-title">Exportar backup</h3>
       <p>Gera um arquivo <code>.json</code> com usuários, clientes, pacientes, etapas, trabalhos e histórico${nuvem ? ' (os arquivos anexados ficam no R2 e não entram no JSON)' : ' e anexos'}.</p>
-      <button class="btn primary" data-action="exportar-backup">⬇ Baixar backup (JSON)</button>
+      <button class="btn primary" data-action="exportar-backup">${ico('download')}Baixar backup (JSON)</button>
     </div>
     <div class="card">
       <h3 class="card-title">Importar backup</h3>
       <p>Substitui <b>todos</b> os dados atuais pelo conteúdo do arquivo.${nuvem ? ' Use para trazer os dados da versão local para a nuvem — os anexos vão para o R2 e os <b>usuários da nuvem são mantidos</b>.' : ''}</p>
-      <label class="btn ghost file-btn">⬆ Escolher arquivo…
+      <label class="btn ghost file-btn">${ico('upload')}Escolher arquivo…
         <input type="file" accept="application/json,.json" data-change="importar-backup" hidden>
       </label>
     </div>
@@ -1780,11 +1783,11 @@ async function abrirDetalhes(id) {
   }
 
   let botoes = '';
-  if (t.status === STATUS.A_COMECAR && pode.iniciar(u)) botoes += `<button class="btn primary" data-action="iniciar" data-id="${t.id}">▶ Iniciar trabalho</button>`;
-  if (t.status === STATUS.EM_ANDAMENTO && pode.concluir(u)) botoes += `<button class="btn success" data-action="concluir" data-id="${t.id}">✔ Trabalho terminado</button>`;
-  if (t.status === STATUS.PRONTO && pode.enviar(u)) botoes += `<button class="btn send" data-action="enviar" data-id="${t.id}">🚚 Trabalho enviado</button>`;
+  if (t.status === STATUS.A_COMECAR && pode.iniciar(u)) botoes += `<button class="btn primary" data-action="iniciar" data-id="${t.id}">${ico('play')}Iniciar trabalho</button>`;
+  if (t.status === STATUS.EM_ANDAMENTO && pode.concluir(u)) botoes += `<button class="btn success" data-action="concluir" data-id="${t.id}">${ico('circle-check')}Trabalho terminado</button>`;
+  if (t.status === STATUS.PRONTO && pode.enviar(u)) botoes += `<button class="btn send" data-action="enviar" data-id="${t.id}">${ico('truck')}Trabalho enviado</button>`;
   if (t.status !== STATUS.ENVIADO && pode.editar(u)) botoes += `<button class="btn ghost" data-action="editar-trabalho" data-id="${t.id}">Editar</button>`;
-  if (pode.editar(u)) botoes += `<button class="btn ghost" data-action="nova-entrada-paciente" data-id="${t.pacienteId}" data-etapa="">+ Nova etapa p/ este paciente</button>`;
+  if (pode.editar(u)) botoes += `<button class="btn ghost" data-action="nova-entrada-paciente" data-id="${t.pacienteId}" data-etapa="">${ico('plus')}Nova etapa p/ este paciente</button>`;
   if (t.status === STATUS.A_COMECAR && pode.excluir(u)) botoes += `<button class="btn ghost danger-text" data-action="excluir-trabalho" data-id="${t.id}">Excluir</button>`;
 
   openModal(`Trabalho ${numTrab(t.numero)}`, `
@@ -1810,10 +1813,10 @@ async function abrirDetalhes(id) {
         <span class="${a.mimeType === 'application/pdf' ? 'pdf-ico' : 'img-ico'}">${a.mimeType === 'application/pdf' ? 'PDF' : 'IMG'}</span>
         <div><b>${esc(a.nome)}</b><small>${fmtBytes(a.tamanho || 0)} · ${fmtDateTime(a.createdAt)}</small></div>
         <button class="btn ghost xs" data-action="ver-anexo" data-id="${a.id}" data-trab="${t.id}">Abrir</button>
-        ${pode.anexar(u) ? `<button class="icon-btn" data-action="remover-anexo" data-id="${a.id}" data-trab="${t.id}" title="Remover">✕</button>` : ''}
+        ${pode.anexar(u) ? `<button class="icon-btn" data-action="remover-anexo" data-id="${a.id}" data-trab="${t.id}" title="Remover">${ico('x')}</button>` : ''}
       </div>`).join('') || '<p class="muted">Nenhum anexo.</p>'}
     </div>
-    ${pode.anexar(u) ? `<label class="btn ghost sm file-btn">📎 Adicionar anexo
+    ${pode.anexar(u) ? `<label class="btn ghost sm file-btn">${ico('paperclip')}Adicionar anexo
       <input type="file" accept="image/*,application/pdf" multiple hidden data-change="anexar-trabalho" data-id="${t.id}"></label>` : ''}
     <h3 class="sub">Histórico</h3>
     <ol class="timeline">${eventos.map((e) => `<li><time>${fmtDateTime(e.createdAt)}</time><span>${esc(e.descricao)}</span><small class="muted">${esc(e.usuarioNome)}</small></li>`).join('')}</ol>
@@ -1970,7 +1973,7 @@ async function abrirHistoricoPaciente(id) {
         <td data-label="Status">${badgeStatus(t.status)}</td>
         <td class="acoes"><button class="btn ghost xs" data-action="detalhes" data-id="${t.id}">Ver</button></td>
       </tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nenhum trabalho para este paciente.</p>'}
-    ${pode.editar(state.user) ? `<div class="form-actions"><button class="btn primary" data-action="nova-entrada-paciente" data-id="${p.id}">+ Novo trabalho para este paciente</button></div>` : ''}`,
+    ${pode.editar(state.user) ? `<div class="form-actions"><button class="btn primary" data-action="nova-entrada-paciente" data-id="${p.id}">${ico('plus')}Novo trabalho para este paciente</button></div>` : ''}`,
   { size: 'lg' });
 }
 
@@ -2288,7 +2291,7 @@ const INPUTS = {
       $('#ent-nasc').value = '';
     }
     $('#ent-paciente-info').innerHTML = el.value.trim()
-      ? (($('#ent-cliente').value) ? '<span class="novo-text">➕ Novo paciente — será cadastrado neste cliente ao salvar.</span>' : '<span class="muted">Selecione o cliente primeiro.</span>')
+      ? (($('#ent-cliente').value) ? `<span class="novo-text">${ico('user-plus')} Novo paciente — será cadastrado neste cliente ao salvar.</span>` : '<span class="muted">Selecione o cliente primeiro.</span>')
       : '<span class="muted">Digite o nome para buscar.</span>';
   },
   'filtro-trab': (el) => {
@@ -2347,7 +2350,7 @@ VIEWS.laboratorios = async () => {
   const ativos = labs.filter((l) => l.status === 'ativo').length;
   const abertos = labs.reduce((s, l) => s + (l.trabalhosAbertos || 0), 0);
   return pageHead('Laboratórios', 'Clientes que usam o sistema. Crie, suspenda, reative ou exclua o acesso de cada laboratório.',
-    '<button class="btn primary" data-action="novo-lab">+ Novo laboratório</button>') + `
+    '<button class="btn primary" data-action="novo-lab">' + ico('plus') + 'Novo laboratório</button>') + `
   <div class="kpis">
     <div class="kpi kpi-fat"><span>Laboratórios</span><b>${labs.length}</b><small>cadastrados</small></div>
     <div class="kpi kpi-lucro"><span>Ativos</span><b>${ativos}</b><small>com acesso liberado</small></div>
