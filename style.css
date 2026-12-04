@@ -41,6 +41,19 @@ body {
 }
 body.no-scroll { overflow: hidden; }
 [hidden] { display: none !important; }
+
+/* ---------- Ícones (Lucide, sprite em index.html) ---------- */
+.ico {
+  width: 1.15em; height: 1.15em; flex: none; display: inline-block; vertical-align: -0.2em;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.btn .ico { width: 1.1em; height: 1.1em; }
+.btn.xs .ico { width: 1em; height: 1em; }
+.icon-btn { display: inline-grid; place-items: center; }
+.icon-btn .ico { width: 18px; height: 18px; }
+.com-ico { display: inline-flex; align-items: center; gap: 4px; }
+.anexo-flag { color: var(--muted); }
+.anexo-flag .ico { width: 14px; height: 14px; vertical-align: -2px; }
 h1, h2, h3 { margin: 0; line-height: 1.25; }
 p { margin: .4em 0; }
 code { background: var(--cinza-bg); padding: 1px 6px; border-radius: 5px; font-size: .9em; }
@@ -82,6 +95,7 @@ small { font-size: .82em; }
 .icon-btn:hover { background: var(--cinza-bg); color: var(--text); }
 .link { border: 0; background: none; padding: 0; color: var(--primary); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .file-btn { cursor: pointer; }
+label.btn { display: inline-flex; flex-direction: row; align-items: center; width: fit-content; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* ---------- Formulários ---------- */
@@ -123,10 +137,12 @@ label.inline input { width: auto; }
 .login-brand h1 { font-size: 1.35rem; }
 .login-brand p { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
 .brand-icon {
-  display: grid; place-items: center; width: 50px; height: 50px; font-size: 1.7rem;
-  background: var(--primary-50); border-radius: 14px;
+  display: grid; place-items: center; width: 50px; height: 50px; flex: none;
+  background: var(--primary-50); color: var(--primary); border-radius: 14px;
 }
-.brand-icon.sm { width: 34px; height: 34px; font-size: 1.15rem; border-radius: 10px; }
+.brand-icon .ico { width: 28px; height: 28px; stroke-width: 1.8; }
+.brand-icon.sm { width: 34px; height: 34px; border-radius: 10px; }
+.brand-icon.sm .ico { width: 20px; height: 20px; }
 .login-form { display: flex; flex-direction: column; gap: 14px; }
 .login-quick { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
 .login-quick p { margin: 0 0 8px; font-size: .85rem; color: var(--muted); }
@@ -149,7 +165,7 @@ label.inline input { width: auto; }
   box-shadow: 0 2px 10px rgba(11, 74, 89, .25);
 }
 .topbar-brand { display: flex; align-items: center; gap: 10px; font-size: 1.02rem; }
-.topbar-brand .brand-icon { background: rgba(255, 255, 255, .15); }
+.topbar-brand .brand-icon { background: rgba(255, 255, 255, .15); color: #fff; }
 .topbar-user { display: flex; align-items: center; gap: 10px; }
 .user-name { font-weight: 600; }
 .topbar .btn.ghost { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .25); color: #fff; }
@@ -173,7 +189,9 @@ label.inline input { width: auto; }
 }
 .nav-item:hover { background: var(--surface-2); }
 .nav-item.active { background: var(--primary-50); color: var(--primary); font-weight: 700; }
-.nav-ico { width: 22px; text-align: center; }
+.nav-ico { width: 22px; display: grid; place-items: center; color: var(--muted); }
+.nav-ico .ico { width: 19px; height: 19px; }
+.nav-item.active .nav-ico, .nav-item:hover .nav-ico { color: var(--primary); }
 .nav-label { flex: 1; }
 .nav-count { background: var(--laranja); color: #fff; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
 
@@ -221,8 +239,7 @@ label.inline input { width: auto; }
 .prazo-vermelho { background: var(--vermelho-bg); color: var(--vermelho); }
 .prazo-vermelho i { animation: pulse 1.4s infinite; }
 .prazo-enviado { background: var(--cinza-bg); color: var(--cinza); }
-.prazo-enviado i { background: none; width: auto; height: auto; }
-.prazo-enviado i::before { content: "✔"; font-style: normal; }
+.prazo .ico { width: 12px; height: 12px; stroke-width: 3; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 
 .legenda-prazo { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
@@ -262,7 +279,8 @@ label.inline input { width: auto; }
 .kanban-col .count { background: #fff; border-radius: 999px; padding: 1px 10px; font-size: .8rem; }
 .col-andamento { background: #e3ebfb; }
 
-.banner-pronto { background: var(--roxo-bg); color: var(--roxo); border: 1px solid #ddd0fb; border-radius: var(--radius); padding: 12px 16px; font-size: 1rem; margin-bottom: 14px; }
+.banner-pronto { display: flex; align-items: center; gap: 8px; background: var(--roxo-bg); color: var(--roxo); border: 1px solid #ddd0fb; border-radius: var(--radius); padding: 12px 16px; font-size: 1rem; margin-bottom: 14px; }
+.banner-pronto .ico { width: 22px; height: 22px; }
 
 .lista-simples { list-style: none; padding: 0; margin: 0; }
 .lista-simples li { display: grid; grid-template-columns: 130px 1fr 1fr 1.4fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .9rem; }
@@ -307,6 +325,7 @@ label.inline input { width: auto; }
 .cobranca-box { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; background: var(--amarelo-bg); border: 1px solid #f2e2a4; border-radius: var(--radius-sm); padding: 10px 14px; font-weight: 700; font-size: .9rem; }
 .dropzone { position: relative; border: 2px dashed #b9c8d0; border-radius: var(--radius); padding: 22px; text-align: center; background: var(--surface-2); cursor: pointer; color: var(--primary); font-weight: 600; }
 .dropzone:hover { border-color: var(--accent); background: var(--primary-50); }
+.dropzone .ico { width: 20px; height: 20px; }
 .dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .anexo-preview { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 10px; }
 .anexo-chip { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px 6px 6px; background: var(--surface); max-width: 100%; }
@@ -424,6 +443,8 @@ h3.sub { font-size: .95rem; margin: 18px 0 8px; }
   .topbar-brand strong { display: none; }
   .user-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .user-lab { display: none; }
+  .topbar-user .btn-txt { display: none; }
+  .topbar-user .btn.sm { padding: 7px 9px; }
   .kanban { grid-template-columns: 1fr; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .span-3 { grid-column: auto; }
