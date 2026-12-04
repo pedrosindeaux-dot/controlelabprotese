@@ -977,7 +977,8 @@ const NAV = {
     ['clientes', 'Clientes e pacientes', '🏥'],
     ['etapas', 'Etapas e valores', '⚙️'],
     ['usuarios', 'Usuários', '👥'],
-    ['backup', 'Backup e dados', '💾'],
+    // A aba de backup só aparece no modo local; na nuvem o backup fica no Painel financeiro.
+    ...(APP_CONFIG.mode === 'local' ? [['backup', 'Backup e dados', '💾']] : []),
   ],
   recepcao: [
     ['entrada', 'Nova entrada', '➕'],
@@ -1600,7 +1601,8 @@ VIEWS.painel = async (c) => {
   const periodoTxt = p.preset === 'tudo' ? 'todo o período' : `${fmtDate(de)} a ${fmtDate(ate)}`;
 
   return pageHead('Painel financeiro', `Faturamento, custos e lucro das etapas concluídas — ${periodoTxt}.`,
-    `<button class="btn ghost" data-action="exportar-csv">⬇ Exportar CSV</button>`) + `
+    `<button class="btn ghost" data-action="exportar-csv">⬇ Exportar CSV</button>
+     <button class="btn ghost" data-action="exportar-backup" title="Cópia de segurança completa em JSON">💾 Exportar backup</button>`) + `
   <div class="card filtros">
     <select data-change="painel" data-campo="preset">
       ${presets.map(([k, v]) => `<option value="${k}" ${p.preset === k ? 'selected' : ''}>${v}</option>`).join('')}
