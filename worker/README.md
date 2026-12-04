@@ -4,8 +4,19 @@ API do sistema, publicada em `https://controlelabprotese-api.pedrosindeaux.worke
 
 | Arquivo | Para que serve |
 |---|---|
-| `worker.js` | Código do Worker (login, permissões por perfil, regras de status, anexos no R2, importação de backup) |
+| `worker.js` | Código do Worker: login, laboratórios (multi-cliente), permissões por perfil, regras de status, anexos no R2 |
 | `schema.sql` | Estrutura do banco D1 `controlelabprotese-db` |
+
+## Perfis
+
+| Perfil | O que faz |
+|---|---|
+| **Master** (`controlelabprotesemaster`) | Cria, edita, suspende, reativa e exclui laboratórios; reseta senhas dos usuários dos laboratórios |
+| **Admin** | Administra o próprio laboratório (usuários, etapas, financeiro) |
+| **Recepção** | Entrada de trabalhos, clientes e envio |
+| **Técnico** | Inicia e termina trabalhos |
+
+Cada laboratório só enxerga os próprios dados. A senha padrão de reset é `123456`, e o sistema obriga a troca no próximo acesso.
 
 ## Configuração no painel do Cloudflare
 
