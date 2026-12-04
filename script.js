@@ -19,19 +19,21 @@ const APP_CONFIG = {
    * 'cloudflare' → dados via API REST de um Cloudflare Worker (D1 + R2).
    *                ⚠️ NÃO ATIVAR ainda: o Worker precisa existir antes.
    */
-  mode: 'local',
+  mode: 'cloudflare',
 
   /**
-   * URL base do Cloudflare Worker (usada só quando mode = 'cloudflare').
-   * Exemplo: 'https://controlelab-api.SEU-USUARIO.workers.dev'
+   * URL base do Cloudflare Worker "controlelabprotese-api".
+   * Cole aqui o endereço mostrado no painel do Cloudflare após publicar o Worker.
+   * Exemplo: 'https://controlelabprotese-api.SEU-SUBDOMINIO.workers.dev'
+   * Enquanto estiver vazio, o sistema funciona no modo local (navegador).
    */
-  apiBaseUrl: '',
+  apiBaseUrl: 'https://controlelabprotese-api.pedrosindeaux.workers.dev',
 
   /** Prefixo das chaves no localStorage. */
   storagePrefix: 'labprotese:v1:',
 
-  /** Limite por anexo na versão local (o R2 aceitará arquivos bem maiores). */
-  maxAnexoBytes: 2 * 1024 * 1024,
+  /** Limite por anexo: 2 MB no modo local; 10 MB no Cloudflare R2. */
+  get maxAnexoBytes() { return this.mode === 'cloudflare' ? 10 * 1024 * 1024 : 2 * 1024 * 1024; },
 
   /** Capacidade estimada do localStorage (a maioria dos navegadores: ~5 MB). */
   limiteLocalBytes: 5 * 1024 * 1024,
@@ -42,6 +44,8 @@ const APP_CONFIG = {
 
   versaoBackup: 1,
 };
+// Sem URL do Worker configurada, cai automaticamente para o modo local.
+if (APP_CONFIG.mode === 'cloudflare' && !APP_CONFIG.apiBaseUrl) APP_CONFIG.mode = 'local';
 
 
 /* ==========================================================================
@@ -312,7 +316,11 @@ class LocalAdapter {
     }
   }
 
-  async list(t) { return this._read(t); }
+  async list(t, filtro) {
+    const rows = this._read(t);
+    if (!filtro) return rows;
+    return rows.filter((r) => Object.entries(filtro).every(([k, v]) => r[k] === v));
+  }
   async get(t, id) { return this._read(t).find((r) => r.id === id) || null; }
   async insert(t, row) {
     const rows = this._read(t);
@@ -393,20 +401,33 @@ class CloudflareAdapter {
       method, headers,
       body: body instanceof FormData ? body : (body ? JSON.stringify(body) : undefined),
     });
-    if (!res.ok) throw new Error((await res.text()) || `Erro ${res.status}`);
+    if (!res.ok) {
+      let msg = `Erro ${res.status}`;
+      try { const j = await res.json(); if (j && j.erro) msg = j.erro; } catch { /* sem corpo */ }
+      if (res.status === 401 && !path.startsWith('/api/auth/')) {
+        Session.clear();
+        if (state.user) { state.user = null; setTimeout(render, 0); }
+      }
+      throw new Error(msg);
+    }
     if (raw) return res;
     return res.status === 204 ? null : res.json();
   }
-  list(t) { return this._req(`/api/${t}`); }
+  list(t, filtro) {
+    const qs = filtro ? '?' + new URLSearchParams(filtro).toString() : '';
+    return this._req(`/api/${t}${qs}`);
+  }
+  login(login, senha) { return this._req('/api/auth/login', { method: 'POST', body: { login, senha } }); }
+  importar(backup) { return this._req('/api/admin/import', { method: 'POST', body: backup }); }
   get(t, id) { return this._req(`/api/${t}/${encodeURIComponent(id)}`); }
   insert(t, row) { return this._req(`/api/${t}`, { method: 'POST', body: row }); }
   update(t, id, patch) { return this._req(`/api/${t}/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }); }
   remove(t, id) { return this._req(`/api/${t}/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
-  replaceAll() { throw new Error('Importação de backup deve ser feita por script no Worker/D1.'); }
+  replaceAll() { throw new Error('Use importarBackup() no modo Cloudflare.'); }
   getMeta(k) { return this._req(`/api/meta/${encodeURIComponent(k)}`).then((r) => r && r.valor); }
   setMeta(k, v) { return this._req(`/api/meta/${encodeURIComponent(k)}`, { method: 'PUT', body: { valor: v } }); }
   usoBytes() { return 0; }
-  async limparTudo() { throw new Error('Não disponível no modo Cloudflare.'); }
+  async limparTudo() { throw new Error('Por segurança, apagar tudo não está disponível na nuvem.'); }
 
   /** Upload para o R2 através do Worker. */
   uploadAnexo(trabalhoId, file) {
@@ -487,7 +508,11 @@ class LabRepository {
   async getUsuario(id) { return this._semSenha(await this.db.get('usuarios', id)); }
 
   async autenticar(login, senha) {
-    // ☁️ Cloudflare: POST /api/auth/login → guardar token com Session.setToken().
+    if (this.config.mode === 'cloudflare') {
+      const { token, usuario } = await this.db.login(login, senha);
+      this.tokenSessao = token;
+      return usuario;
+    }
     const users = await this.db.list('usuarios');
     const u = users.find((x) => x.login.toLowerCase() === String(login).trim().toLowerCase());
     if (!u) throw new Error('Usuário não encontrado.');
@@ -624,7 +649,7 @@ class LabRepository {
     }));
   }
   async listEventos(trabalhoId) {
-    return (await this.db.list('trabalho_eventos'))
+    return (await this.db.list('trabalho_eventos', { trabalhoId }))
       .filter((e) => e.trabalhoId === trabalhoId)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
@@ -795,7 +820,7 @@ class LabRepository {
   }
   /** Lista metadados (sem o conteúdo base64). */
   async listAnexos(trabalhoId) {
-    return (await this.db.list('anexos'))
+    return (await this.db.list('anexos', trabalhoId ? { trabalhoId } : undefined))
       .filter((a) => !trabalhoId || a.trabalhoId === trabalhoId)
       .map(({ dataUrl, ...meta }) => meta);
   }
@@ -827,9 +852,10 @@ class LabRepository {
   }
   async importarBackup(obj) {
     if (!obj || obj.app !== 'controlelabprotese' || !obj.dados) throw new Error('Arquivo de backup inválido.');
-    if (!Array.isArray(obj.dados.usuarios) || !obj.dados.usuarios.some((u) => u.perfil === 'admin' && u.ativo)) {
+    if (this.config.mode === 'local' && (!Array.isArray(obj.dados.usuarios) || !obj.dados.usuarios.some((u) => u.perfil === 'admin' && u.ativo))) {
       throw new Error('O backup não contém nenhum Admin ativo.');
     }
+    if (this.config.mode === 'cloudflare') return this.db.importar(obj);
     for (const t of TABELAS) await this.db.replaceAll(t, obj.dados[t] || []);
     await this.db.setMeta('seqTrabalho', Number(obj.meta && obj.meta.seqTrabalho) || 0);
     await this.db.setMeta('seededAt', nowISO());
@@ -1205,11 +1231,11 @@ VIEWS.entrada = async (c) => {
         <input type="file" id="ent-anexos" accept="image/*,application/pdf" multiple data-change="entrada-anexos">
         <span>📎 Clique para anexar fotos, escaneamentos ou PDFs</span>
       </label>
-      <p class="notice">
+      ${APP_CONFIG.mode === 'cloudflare' ? `<p class="notice">Anexos são enviados para o armazenamento na nuvem (Cloudflare R2), até ${fmtBytes(APP_CONFIG.maxAnexoBytes)} por arquivo.</p>` : `<p class="notice">
         <b>Armazenamento local:</b> nesta versão os anexos ficam salvos no próprio navegador (limite total ≈ ${fmtBytes(APP_CONFIG.limiteLocalBytes)};
         uso atual ${fmtBytes(uso)}). Imagens são reduzidas automaticamente e cada arquivo pode ter até ${fmtBytes(APP_CONFIG.maxAnexoBytes)}.
         Faça backups com frequência. Na versão com Cloudflare R2 esse limite deixa de existir.
-      </p>
+      </p>`}
       <div class="anexo-preview" id="ent-anexos-preview"></div>
     </fieldset>
 
@@ -1635,40 +1661,43 @@ VIEWS.painel = async (c) => {
 VIEWS.backup = async () => {
   const uso = repo.usoArmazenamento();
   const pct = Math.min(100, (uso / APP_CONFIG.limiteLocalBytes) * 100);
-  return pageHead('Backup e dados', 'Os dados desta versão ficam apenas neste navegador/computador. Exporte backups regularmente.') + `
+  const nuvem = APP_CONFIG.mode === 'cloudflare';
+  return pageHead('Backup e dados', nuvem
+    ? 'Os dados ficam na nuvem (Cloudflare D1 + R2) e são compartilhados entre todos os computadores.'
+    : 'Os dados desta versão ficam apenas neste navegador/computador. Exporte backups regularmente.') + `
   <div class="grid-2">
     <div class="card">
       <h3 class="card-title">Exportar backup</h3>
-      <p>Gera um arquivo <code>.json</code> com usuários, clientes, pacientes, etapas, trabalhos, histórico e anexos.</p>
+      <p>Gera um arquivo <code>.json</code> com usuários, clientes, pacientes, etapas, trabalhos e histórico${nuvem ? ' (os arquivos anexados ficam no R2 e não entram no JSON)' : ' e anexos'}.</p>
       <button class="btn primary" data-action="exportar-backup">⬇ Baixar backup (JSON)</button>
     </div>
     <div class="card">
       <h3 class="card-title">Importar backup</h3>
-      <p>Substitui <b>todos</b> os dados atuais pelo conteúdo do arquivo.</p>
+      <p>Substitui <b>todos</b> os dados atuais pelo conteúdo do arquivo.${nuvem ? ' Use para trazer os dados da versão local para a nuvem — os anexos vão para o R2 e os <b>usuários da nuvem são mantidos</b>.' : ''}</p>
       <label class="btn ghost file-btn">⬆ Escolher arquivo…
         <input type="file" accept="application/json,.json" data-change="importar-backup" hidden>
       </label>
     </div>
-    <div class="card">
+    ${nuvem ? '' : `<div class="card">
       <h3 class="card-title">Uso do armazenamento local</h3>
       <div class="meter"><div style="width:${pct.toFixed(1)}%" class="${pct > 80 ? 'alto' : ''}"></div></div>
       <p>${fmtBytes(uso)} de ≈ ${fmtBytes(APP_CONFIG.limiteLocalBytes)} (${pct.toFixed(0)}%). Anexos são os itens que mais ocupam espaço.</p>
-    </div>
+    </div>`}
     <div class="card">
       <h3 class="card-title">Modo de armazenamento</h3>
-      <p>Modo atual: <span class="pill ok">${APP_CONFIG.mode === 'local' ? 'Local (navegador)' : 'Cloudflare'}</span></p>
-      <p class="muted">Para migrar ao Cloudflare (Workers + D1 + R2), veja os comentários em <code>script.js</code> (APP_CONFIG, schema D1 e CloudflareAdapter).</p>
+      <p>Modo atual: <span class="pill ok">${nuvem ? 'Nuvem (Cloudflare)' : 'Local (navegador)'}</span></p>
+      <p class="muted">${nuvem ? `API: <code>${esc(APP_CONFIG.apiBaseUrl)}</code>` : 'Para usar a nuvem, preencha <code>apiBaseUrl</code> no início do <code>script.js</code>.'}</p>
     </div>
     <div class="card">
       <h3 class="card-title">Dados de demonstração</h3>
       <p>Adiciona 3 clientes e 5 trabalhos de exemplo em vários status para testar o fluxo.</p>
       <button class="btn ghost" data-action="carregar-demo">Carregar demonstração</button>
     </div>
-    <div class="card danger-zone">
+    ${nuvem ? '' : `<div class="card danger-zone">
       <h3 class="card-title">Apagar todos os dados</h3>
       <p>Remove tudo e restaura usuários e etapas iniciais. Faça um backup antes.</p>
       <button class="btn danger" data-action="limpar-tudo">Apagar tudo</button>
-    </div>
+    </div>`}
   </div>`;
 };
 
@@ -2031,7 +2060,7 @@ const FORMS = {
   login: async (f) => {
     const d = formData(f);
     const u = await repo.autenticar(d.login, d.senha);
-    Session.set(u);
+    Session.set(u, repo.tokenSessao || null);
     state.user = u;
     state.view = VIEW_INICIAL[u.perfil];
     f.reset();
@@ -2186,6 +2215,7 @@ const CHANGES = {
     try { obj = JSON.parse(await file.text()); } catch { throw new Error('Arquivo JSON inválido.'); }
     const n = obj && obj.dados && obj.dados.trabalhos ? obj.dados.trabalhos.length : 0;
     if (!await confirmar(`Importar o backup de ${esc(fmtDateTime(obj.exportadoEm))} com ${n} trabalho(s)? <b>Os dados atuais serão substituídos.</b>`, { ok: 'Importar', perigo: true })) return;
+    toast('Importando… isso pode levar alguns segundos.');
     await repo.importarBackup(obj);
     const u = await repo.getUsuario(state.user.id);
     if (!u || !u.ativo) { Session.clear(); state.user = null; toast('Backup importado. Entre novamente.'); }
