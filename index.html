@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f5c6e">
+  <title>Controle de Laboratório de Prótese Dentária</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦷</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ============ TELA DE LOGIN ============ -->
+  <section id="login-screen" class="login-screen" hidden>
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-icon">🦷</span>
+        <div>
+          <h1>Controle Lab Prótese</h1>
+          <p>Laboratório de Prótese Dentária</p>
+        </div>
+      </div>
+
+      <form data-form="login" class="login-form" autocomplete="on">
+        <label>Usuário
+          <input name="login" id="login-user" required autocomplete="username" placeholder="ex.: recepcao">
+        </label>
+        <label>Senha
+          <input name="senha" type="password" required autocomplete="current-password" placeholder="••••••">
+        </label>
+        <button class="btn primary block" type="submit">Entrar</button>
+      </form>
+
+      <div class="login-quick">
+        <p>Entrar rapidamente como:</p>
+        <div class="quick-roles">
+          <button type="button" class="role-chip role-admin" data-action="login-rapido" data-login="admin">Admin</button>
+          <button type="button" class="role-chip role-recepcao" data-action="login-rapido" data-login="recepcao">Recepção</button>
+          <button type="button" class="role-chip role-tecnico" data-action="login-rapido" data-login="tecnico">Técnico</button>
+        </div>
+        <small id="login-hint" class="muted"></small>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ APLICAÇÃO ============ -->
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-icon sm">🦷</span>
+        <strong>Controle Lab Prótese</strong>
+      </div>
+      <div class="topbar-user">
+        <span id="user-name" class="user-name"></span>
+        <span id="user-role" class="role-badge"></span>
+        <button class="btn ghost sm" data-action="logout" title="Sair / trocar de perfil">Trocar usuário</button>
+      </div>
+    </header>
+
+    <nav id="sidebar" class="sidebar" aria-label="Menu principal"></nav>
+
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+
+  <!-- ============ MODAL ============ -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-backdrop" data-action="fechar-modal"></div>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <header class="modal-head">
+        <h2 id="modal-title"></h2>
+        <button class="icon-btn" data-action="fechar-modal" aria-label="Fechar">✕</button>
+      </header>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
